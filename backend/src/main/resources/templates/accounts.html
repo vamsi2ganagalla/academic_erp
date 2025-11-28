@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <title>Accounts Dashboard</title>
+    <style>
+        body {
+            font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+            background: #f3f4f6;
+            margin: 0;
+        }
+        header {
+            background: #111827;
+            color: white;
+            padding: 14px 24px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        header h1 {
+            font-size: 18px;
+            margin: 0;
+        }
+        .user-info {
+            font-size: 14px;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        .user-info img {
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+        }
+        .btn-signout {
+            border: 1px solid #6b7280;
+            background: transparent;
+            color: #e5e7eb;
+            padding: 6px 12px;
+            border-radius: 999px;
+            cursor: pointer;
+            font-size: 12px;
+        }
+        main {
+            padding: 24px;
+        }
+        .card {
+            background: white;
+            border-radius: 12px;
+            padding: 20px 24px;
+            box-shadow: 0 8px 20px rgba(15, 23, 42, 0.08);
+            max-width: 960px;
+            margin: 0 auto;
+        }
+        .card h2 {
+            margin-top: 0;
+            margin-bottom: 12px;
+            font-size: 20px;
+            color: #111827;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 16px;
+        }
+        th, td {
+            padding: 8px 10px;
+            border-bottom: 1px solid #e5e7eb;
+            text-align: left;
+            font-size: 14px;
+        }
+        th {
+            background: #f9fafb;
+            font-weight: 600;
+        }
+        .actions {
+            margin-top: 16px;
+            display: flex;
+            gap: 12px;
+            align-items: center;
+        }
+        .btn-primary {
+            background: #2563eb;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        .btn-secondary {
+            background: #111827;
+            color: white;
+            border: none;
+            padding: 8px 16px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        input, select {
+            padding: 6px 8px;
+            border-radius: 6px;
+            border: 1px solid #d1d5db;
+            font-size: 14px;
+        }
+        .alert {
+            margin-top: 16px;
+            padding: 8px 10px;
+            border-radius: 8px;
+            font-size: 13px;
+        }
+        .alert-success {
+            background: #ecfdf3;
+            color: #166534;
+            border: 1px solid #bbf7d0;
+        }
+        .alert-error {
+            background: #fef2f2;
+            color: #b91c1c;
+            border: 1px solid #fecaca;
+        }
+    </style>
+</head>
+<body>
+<header>
+    <h1>Accounts - Salary Management</h1>
+    <div class="user-info">
+        <span>Accounts Dashboard</span>
+    </div>
+</header>
+
+<main>
+    <div class="card">
+        <h2>Disburse Salary</h2>
+        <p style="margin: 0 0 12px; font-size: 14px; color: #4b5563;">
+            Select one or more employees to disburse salary.
+        </p>
+
+        <div class="actions">
+            <label>
+                Amount:
+                <input type="number" id="amount" min="0" step="0.01" value="50000">
+            </label>
+            <label>
+                Date:
+                <input type="date" id="paymentDate">
+            </label>
+            <label>
+                Description:
+                <input type="text" id="description" value="Monthly Salary">
+            </label>
+            <button class="btn-primary" onclick="disburse()">Disburse</button>
+        </div>
+
+        <table id="employees-table">
+            <thead>
+            <tr>
+                <th>Select</th>
+                <th>Employee</th>
+                <th>Department</th>
+                <th>Title</th>
+                <th>ID</th>
+            </tr>
+            </thead>
+            <tbody>
+            <!-- Filled by JS -->
+            </tbody>
+        </table>
+
+        <div id="message" class="alert" style="display:none;"></div>
+    </div>
+</main>
+
+<script>
+    async function fetchEmployees() {
+        const res = await fetch('/api/employees');
+        const employees = await res.json();
+
+        const tbody = document.querySelector('#employees-table tbody');
+        tbody.innerHTML = '';
+
+        employees.forEach(emp => {
+            const tr = document.createElement('tr');
+            tr.innerHTML = `
+                <td><input type="checkbox" data-id="${emp.employeeId}"></td>
+                <td>${emp.firstName} ${emp.lastName}</td>
+                <td>${emp.department ? emp.department.name : ''}</td>
+                <td>${emp.title ? emp.title.name : ''}</td>
+                <td>${emp.employeeId}</td>
+            `;
+            tbody.appendChild(tr);
+        });
+    }
+
+    async function disburse() {
+        const checkboxes = document.querySelectorAll('#employees-table tbody input[type="checkbox"]:checked');
+        const employeeIds = Array.from(checkboxes).map(cb => parseInt(cb.getAttribute('data-id'), 10));
+
+        if (employeeIds.length === 0) {
+            showMessage('Please select at least one employee.', false);
+            return;
+        }
+
+        const amount = parseFloat(document.getElementById('amount').value);
+        const paymentDate = document.getElementById('paymentDate').value;
+        const description = document.getElementById('description').value;
+
+        if (!paymentDate) {
+            showMessage('Please choose a payment date.', false);
+            return;
+        }
+
+        const payload = {
+            employeeIds,
+            amount,
+            paymentDate,
+            description,
+            loggedInEmployeeId: null
+        };
+
+        const res = await fetch('/api/salary/disburse', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload)
+        });
+
+        const data = await res.json();
+        showMessage(data.message || 'Operation completed.', data.status === 'SUCCESS');
+    }
+
+    function showMessage(text, success) {
+        const el = document.getElementById('message');
+        el.textContent = text;
+        el.className = 'alert ' + (success ? 'alert-success' : 'alert-error');
+        el.style.display = 'block';
+    }
+
+    (async function init() {
+        await fetchEmployees();
+
+        const today = new Date().toISOString().slice(0, 10);
+        document.getElementById('paymentDate').value = today;
+    })();
+</script>
+</body>
+</html>
+
+
